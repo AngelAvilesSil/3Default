@@ -15,7 +15,11 @@
     import AppButton from '../components/ui/AppButton.vue'
     import RevisionId from '../components/ui/RevisionId.vue'
     import { loadProjectHistoryGraph } from '../history/projectHistoryProvider'
-    import type { RevisionGraph } from '../history/revisionGraph'
+    import {
+        buildRevisionGraph,
+        getRevisionAncestry,
+        type RevisionGraph,
+    } from '../history/revisionGraph'
     import { useSessionStore } from '../stores/session'
 
     const route = useRoute()
@@ -31,7 +35,10 @@
     const branchesLoading = ref(false)
     const branchErrorMessage = ref('')
     const branchPickerOpen = ref(false)
+    type HistoryScope = 'all' | 'branch'
+
     const historyOpen = ref(false)
+    const historyScope = ref<HistoryScope>('all')
     const historyLoading = ref(false)
     const historyGraph = ref<RevisionGraph | null>(null)
     const selectedHistoryRevisionId = ref<string | null>(null)
@@ -68,6 +75,52 @@
         return branches.value.filter((branch) => branch.name.toLowerCase().includes(query))
     })
 
+    const activeHistoryGraph = computed<RevisionGraph | null>(() => {
+        const graph = historyGraph.value
+
+        if (graph === null || historyScope.value === 'all') {
+            return graph
+        }
+
+        const branch = selectedBranch.value
+
+        if (branch === null) {
+            return null
+        }
+
+        const ancestryIds = new Set(getRevisionAncestry(graph, branch.headRevisionId))
+        const failedBranchIds = graph.coverage.failedBranchIds.filter(
+            (branchId) => branchId === branch.id,
+        )
+
+        return buildRevisionGraph({
+            projectId: graph.projectId,
+            revisions: graph.nodes
+                .filter((node) => ancestryIds.has(node.revision.id))
+                .map((node) => node.revision),
+            branches: [branch],
+            coverage: {
+                source: graph.coverage.source,
+                status: failedBranchIds.length > 0 ? 'partial' : 'complete',
+                failedBranchIds,
+            },
+        })
+    })
+
+    const selectedHistoryUnavailable = computed(() => {
+        if (historyScope.value !== 'branch' || historyGraph.value === null) {
+            return false
+        }
+
+        const headId = selectedBranch.value?.headRevisionId
+
+        return (
+            headId !== null &&
+            headId !== undefined &&
+            !historyGraph.value.nodes.some((node) => node.revision.id === headId)
+        )
+    })
+
     let activeController: AbortController | null = null
     let activeBranchController: AbortController | null = null
     let activeHistoryController: AbortController | null = null
@@ -88,6 +141,7 @@
         activeHistoryController = null
         historyLoading.value = false
         historyGraph.value = null
+        historyScope.value = 'all'
         selectedHistoryRevisionId.value = null
         historyErrorMessage.value = ''
     }
@@ -294,7 +348,7 @@
     function selectHistoryRevision(revisionId: string): void {
         if (
             historyOpen.value &&
-            historyGraph.value?.nodes.some((node) => node.revision.id === revisionId)
+            activeHistoryGraph.value?.nodes.some((node) => node.revision.id === revisionId)
         ) {
             selectedHistoryRevisionId.value = revisionId
         }
@@ -417,6 +471,17 @@
             branchSearch.value = ''
         },
     )
+
+    watch(activeHistoryGraph, (visibleGraph) => {
+        if (
+            selectedHistoryRevisionId.value !== null &&
+            !visibleGraph?.nodes.some(
+                (node) => node.revision.id === selectedHistoryRevisionId.value,
+            )
+        ) {
+            selectedHistoryRevisionId.value = null
+        }
+    })
 
     watch(
         () =>
@@ -633,12 +698,12 @@
 
                 <div v-else-if="historyGraph">
                     <p class="project-overview__history-note">
-                        {{ historyGraph.nodes.length }}
-                        {{ historyGraph.nodes.length === 1 ? 'revision' : 'revisions' }}
+                        {{ activeHistoryGraph?.nodes.length ?? 0 }}
+                        {{ activeHistoryGraph?.nodes.length === 1 ? 'revision' : 'revisions' }}
                         loaded from branch-head-reachable history.
                     </p>
 
-                    <div v-if="historyGraph.coverage.status === 'partial'">
+                    <div v-if="activeHistoryGraph?.coverage.status === 'partial'">
                         <p role="alert">
                             Revision history is incomplete. Some revisions or ancestry information
                             may be unavailable.
@@ -648,8 +713,47 @@
                         </AppButton>
                     </div>
 
+                    <div
+                        v-if="historyGraph.branches.length > 1"
+                        class="project-overview__history-scopes"
+                        role="group"
+                        aria-label="History scope"
+                    >
+                        <AppButton
+                            variant="secondary"
+                            aria-label="Show all branches"
+                            :aria-pressed="historyScope === 'all'"
+                            @click="historyScope = 'all'"
+                        >
+                            All branches
+                        </AppButton>
+
+                        <AppButton
+                            variant="secondary"
+                            aria-label="Show selected branch"
+                            :aria-pressed="historyScope === 'branch'"
+                            @click="historyScope = 'branch'"
+                        >
+                            Selected branch
+                        </AppButton>
+                    </div>
+
+                    <p v-if="historyScope === 'branch'" class="project-overview__history-note">
+                        Workspace branch: <strong>{{ selectedBranch?.name }}</strong>
+                    </p>
+
+                    <p
+                        v-if="selectedHistoryUnavailable"
+                        class="project-overview__history-note"
+                        role="status"
+                    >
+                        Selected branch history is unavailable. Try again to refresh the loaded
+                        history.
+                    </p>
+
                     <RevisionGraphRenderer
-                        :graph="historyGraph"
+                        v-else-if="activeHistoryGraph"
+                        :graph="activeHistoryGraph"
                         :selected-revision-id="selectedHistoryRevisionId"
                         @select-revision="selectHistoryRevision"
                     />
@@ -831,6 +935,17 @@
         margin-bottom: 0;
         color: var(--color-text-muted);
         font-size: var(--font-size-sm);
+    }
+
+    .project-overview__history-scopes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin: var(--space-3) 0;
+    }
+
+    .project-overview__history-scopes button[aria-pressed='true'] {
+        border-color: var(--color-action);
     }
 
     @media (max-width: 76rem) {

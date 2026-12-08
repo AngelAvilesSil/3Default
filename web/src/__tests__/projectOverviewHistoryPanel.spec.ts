@@ -816,4 +816,229 @@ describe('Project Overview history panel shell', () => {
             wrapper.unmount()
         }
     })
+
+    function arrangeConnectedHistory() {
+        const mainHeadId = '88888888-8888-4888-8888-888888888888'
+        const rootId = '99999999-9999-4999-8999-999999999999'
+        const mainWithHead = { ...mainBranch, headRevisionId: mainHeadId }
+
+        vi.mocked(listProjectBranches).mockResolvedValueOnce([mainWithHead, designBranch])
+
+        vi.mocked(loadProjectHistoryGraph).mockResolvedValueOnce(
+            buildRevisionGraph({
+                projectId,
+                revisions: [
+                    {
+                        id: rootId,
+                        projectId,
+                        authorUserId: authorId,
+                        message: 'Shared ancestor',
+                        createdAt: '2026-10-09T12:00:00Z',
+                        parentRevisionId: null,
+                        mergeParentRevisionId: null,
+                    },
+                    {
+                        id: mainHeadId,
+                        projectId,
+                        authorUserId: authorId,
+                        message: 'Main branch head',
+                        createdAt: '2026-10-10T12:00:00Z',
+                        parentRevisionId: rootId,
+                        mergeParentRevisionId: null,
+                    },
+                    {
+                        id: designHeadId,
+                        projectId,
+                        authorUserId: authorId,
+                        message: 'Design branch head',
+                        createdAt: '2026-10-11T12:00:00Z',
+                        parentRevisionId: rootId,
+                        mergeParentRevisionId: null,
+                    },
+                ],
+                branches: [mainWithHead, designBranch],
+                coverage: {
+                    source: 'branch-head-reachable',
+                    status: 'complete',
+                    failedBranchIds: [],
+                },
+            }),
+        )
+
+        return { mainHeadId, rootId }
+    }
+
+    it('defaults to all branches and scopes revision ancestry without refetching', async () => {
+        const { mainHeadId, rootId } = arrangeConnectedHistory()
+        const { wrapper, router } = await mountOverview()
+
+        try {
+            await wrapper
+                .get('button[aria-controls="project-overview-history-panel"]')
+                .trigger('click')
+
+            await vi.waitFor(() => {
+                expect(
+                    wrapper.findAll('#project-overview-history-panel button[data-revision-id]'),
+                ).toHaveLength(3)
+            })
+
+            const panel = wrapper.get('#project-overview-history-panel')
+            const group = panel.get('[role="group"][aria-label="History scope"]')
+            const all = group.get('button[aria-label="Show all branches"]')
+            const selected = group.get('button[aria-label="Show selected branch"]')
+
+            expect(all.attributes('aria-pressed')).toBe('true')
+            expect(selected.attributes('aria-pressed')).toBe('false')
+
+            await panel.get(`button[data-revision-id="${mainHeadId}"]`).trigger('click')
+
+            expect(
+                panel.get(`button[data-revision-id="${mainHeadId}"]`).attributes('aria-pressed'),
+            ).toBe('true')
+
+            await selected.trigger('click')
+
+            expect(all.attributes('aria-pressed')).toBe('false')
+            expect(selected.attributes('aria-pressed')).toBe('true')
+
+            expect(panel.find(`button[data-revision-id="${mainHeadId}"]`).exists()).toBe(false)
+            expect(panel.get(`button[data-revision-id="${designHeadId}"]`)).toBeTruthy()
+            expect(panel.get(`button[data-revision-id="${rootId}"]`)).toBeTruthy()
+            expect(panel.findAll('path[data-kind="parent"]')).toHaveLength(1)
+            expect(panel.findAll('button[aria-pressed="true"][data-revision-id]')).toHaveLength(0)
+
+            expect(router.currentRoute.value.query.branchId).toBe(designBranchId)
+            expect(
+                wrapper.get('[data-testid="overview-workspace"]').attributes('data-branch-id'),
+            ).toBe(designBranchId)
+
+            await all.trigger('click')
+
+            expect(panel.findAll('button[data-revision-id]')).toHaveLength(3)
+            expect(loadProjectHistoryGraph).toHaveBeenCalledTimes(1)
+        } finally {
+            wrapper.unmount()
+        }
+    })
+
+    it('updates selected-branch scope when workspace branch changes without refetching', async () => {
+        const { mainHeadId, rootId } = arrangeConnectedHistory()
+        const { wrapper, router } = await mountOverview()
+
+        try {
+            await wrapper
+                .get('button[aria-controls="project-overview-history-panel"]')
+                .trigger('click')
+
+            await vi.waitFor(() => {
+                expect(
+                    wrapper.findAll('#project-overview-history-panel button[data-revision-id]'),
+                ).toHaveLength(3)
+            })
+
+            const panel = wrapper.get('#project-overview-history-panel')
+
+            await panel.get('button[aria-label="Show selected branch"]').trigger('click')
+
+            expect(panel.get(`button[data-revision-id="${designHeadId}"]`)).toBeTruthy()
+
+            await panel.get(`button[data-revision-id="${designHeadId}"]`).trigger('click')
+
+            await router.push({
+                name: 'project-overview',
+                params: { projectId },
+                query: { branchId: mainBranchId },
+            })
+
+            await flushPromises()
+
+            expect(
+                panel.get('button[aria-label="Show selected branch"]').attributes('aria-pressed'),
+            ).toBe('true')
+
+            expect(panel.get(`button[data-revision-id="${mainHeadId}"]`)).toBeTruthy()
+            expect(panel.get(`button[data-revision-id="${rootId}"]`)).toBeTruthy()
+            expect(panel.find(`button[data-revision-id="${designHeadId}"]`).exists()).toBe(false)
+            expect(panel.findAll('button[aria-pressed="true"][data-revision-id]')).toHaveLength(0)
+
+            expect(
+                wrapper.get('[data-testid="overview-workspace"]').attributes('data-branch-id'),
+            ).toBe(mainBranchId)
+
+            expect(router.currentRoute.value.query.branchId).toBe(mainBranchId)
+            expect(loadProjectHistoryGraph).toHaveBeenCalledTimes(1)
+        } finally {
+            wrapper.unmount()
+        }
+    })
+
+    it('distinguishes unavailable selected history from unrelated partial coverage', async () => {
+        const mainHeadId = '88888888-8888-4888-8888-888888888888'
+        const mainWithHead = { ...mainBranch, headRevisionId: mainHeadId }
+
+        vi.mocked(listProjectBranches).mockResolvedValueOnce([mainWithHead, designBranch])
+
+        vi.mocked(loadProjectHistoryGraph).mockResolvedValueOnce(
+            buildRevisionGraph({
+                projectId,
+                revisions: [
+                    {
+                        id: mainHeadId,
+                        projectId,
+                        authorUserId: authorId,
+                        message: 'Available main history',
+                        createdAt: '2026-10-10T12:00:00Z',
+                        parentRevisionId: null,
+                        mergeParentRevisionId: null,
+                    },
+                ],
+                branches: [mainWithHead, designBranch],
+                coverage: {
+                    source: 'branch-head-reachable',
+                    status: 'partial',
+                    failedBranchIds: [designBranchId],
+                },
+            }),
+        )
+
+        const { wrapper, router } = await mountOverview()
+
+        try {
+            await wrapper
+                .get('button[aria-controls="project-overview-history-panel"]')
+                .trigger('click')
+
+            await vi.waitFor(() => {
+                expect(
+                    wrapper.get('#project-overview-history-panel [role="alert"]').text(),
+                ).toContain('Revision history is incomplete.')
+            })
+
+            const panel = wrapper.get('#project-overview-history-panel')
+
+            await panel.get('button[aria-label="Show selected branch"]').trigger('click')
+
+            expect(panel.text()).toContain('Selected branch history is unavailable')
+            expect(panel.findAll('button[data-revision-id]')).toHaveLength(0)
+            expect(panel.text()).not.toContain('No revisions are available in the loaded history.')
+            expect(panel.get('[role="alert"]').text()).toContain('incomplete')
+
+            await router.push({
+                name: 'project-overview',
+                params: { projectId },
+                query: { branchId: mainBranchId },
+            })
+
+            await flushPromises()
+
+            expect(panel.get(`button[data-revision-id="${mainHeadId}"]`)).toBeTruthy()
+            expect(panel.find('[role="alert"]').exists()).toBe(false)
+            expect(panel.text()).not.toContain('History is incomplete.')
+            expect(router.currentRoute.value.query.branchId).toBe(mainBranchId)
+            expect(loadProjectHistoryGraph).toHaveBeenCalledTimes(1)
+        } finally {
+            wrapper.unmount()
+        }
+    })
 })
