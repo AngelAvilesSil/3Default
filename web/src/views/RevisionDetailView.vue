@@ -50,6 +50,11 @@
         return typeof value === 'string' && value.trim() ? value : null
     })
 
+    const sourceOverviewBranchId = computed(() => {
+        const value = route.query.fromOverviewBranchId
+        return typeof value === 'string' && value.trim() ? value : null
+    })
+
     const returnDestination = computed(() => {
         if (sourceBranchId.value !== null) {
             return {
@@ -64,6 +69,9 @@
         return {
             name: 'project-overview',
             params: { projectId: props.projectId },
+            ...(sourceOverviewBranchId.value === null
+                ? {}
+                : { query: { branchId: sourceOverviewBranchId.value } }),
         }
     })
 
@@ -219,7 +227,13 @@
 <template>
     <section class="revision-detail" aria-labelledby="revision-detail-heading">
         <RouterLink class="revision-detail__back" :to="returnDestination">
-            {{ sourceBranchId === null ? 'Back to project' : 'Back to branch history' }}
+            {{
+                sourceBranchId !== null
+                    ? 'Back to branch history'
+                    : sourceOverviewBranchId !== null
+                      ? 'Back to project overview'
+                      : 'Back to project'
+            }}
         </RouterLink>
 
         <header class="revision-detail__header">

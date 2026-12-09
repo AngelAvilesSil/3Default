@@ -121,6 +121,13 @@
         )
     })
 
+    const selectedHistoryRevision = computed(
+        () =>
+            activeHistoryGraph.value?.nodes.find(
+                (node) => node.revision.id === selectedHistoryRevisionId.value,
+            )?.revision ?? null,
+    )
+
     let activeController: AbortController | null = null
     let activeBranchController: AbortController | null = null
     let activeHistoryController: AbortController | null = null
@@ -757,6 +764,87 @@
                         :selected-revision-id="selectedHistoryRevisionId"
                         @select-revision="selectHistoryRevision"
                     />
+
+                    <section
+                        v-if="selectedHistoryRevision"
+                        class="project-overview__history-selection"
+                        aria-labelledby="project-overview-history-selection-heading"
+                    >
+                        <h4 id="project-overview-history-selection-heading">Selected revision</h4>
+
+                        <p class="project-overview__history-selection-message">
+                            {{ selectedHistoryRevision.message }}
+                        </p>
+
+                        <dl class="project-overview__history-selection-metadata">
+                            <div>
+                                <dt>Revision</dt>
+                                <dd>
+                                    <RevisionId :id="selectedHistoryRevision.id" />
+                                </dd>
+                            </div>
+
+                            <div>
+                                <dt>Author</dt>
+                                <dd>
+                                    {{
+                                        selectedHistoryRevision.authorDisplayName ??
+                                        selectedHistoryRevision.authorUserId
+                                    }}
+                                </dd>
+                            </div>
+
+                            <div>
+                                <dt>Created</dt>
+                                <dd>
+                                    <time :datetime="selectedHistoryRevision.createdAt">
+                                        {{
+                                            new Date(
+                                                selectedHistoryRevision.createdAt,
+                                            ).toLocaleString()
+                                        }}
+                                    </time>
+                                </dd>
+                            </div>
+
+                            <div>
+                                <dt>Parent</dt>
+                                <dd>
+                                    <RevisionId
+                                        v-if="selectedHistoryRevision.parentRevisionId"
+                                        :id="selectedHistoryRevision.parentRevisionId"
+                                        label="parent revision"
+                                    />
+                                    <span v-else>None (root revision)</span>
+                                </dd>
+                            </div>
+
+                            <div v-if="selectedHistoryRevision.mergeParentRevisionId">
+                                <dt>Merge parent</dt>
+                                <dd>
+                                    <RevisionId
+                                        :id="selectedHistoryRevision.mergeParentRevisionId"
+                                        label="merge parent revision"
+                                    />
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <RouterLink
+                            v-if="project && selectedBranch"
+                            class="project-overview__history-inspect"
+                            :to="{
+                                name: 'project-revision-detail',
+                                params: {
+                                    projectId: project.id,
+                                    revisionId: selectedHistoryRevision.id,
+                                },
+                                query: { fromOverviewBranchId: selectedBranch.id },
+                            }"
+                        >
+                            Inspect revision
+                        </RouterLink>
+                    </section>
                 </div>
             </aside>
 
@@ -946,6 +1034,55 @@
 
     .project-overview__history-scopes button[aria-pressed='true'] {
         border-color: var(--color-action);
+    }
+
+    .project-overview__history-selection {
+        min-width: 0;
+        margin-top: var(--space-4);
+        padding-top: var(--space-4);
+        border-top: 1px solid var(--color-border);
+    }
+
+    .project-overview__history-selection h4 {
+        margin: 0;
+        font-size: var(--font-size-base);
+    }
+
+    .project-overview__history-selection-message {
+        overflow-wrap: anywhere;
+    }
+
+    .project-overview__history-selection-metadata {
+        display: grid;
+        gap: var(--space-2);
+        margin: var(--space-3) 0 0;
+    }
+
+    .project-overview__history-selection-metadata > div {
+        display: grid;
+        grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+        gap: var(--space-2);
+    }
+
+    .project-overview__history-selection-metadata dt {
+        color: var(--color-text-muted);
+    }
+
+    .project-overview__history-selection-metadata dd {
+        min-width: 0;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .project-overview__history-inspect {
+        display: inline-block;
+        margin-top: var(--space-3);
+        color: var(--color-action);
+    }
+
+    .project-overview__history-inspect:focus-visible {
+        outline: 3px solid var(--color-focus-ring);
+        outline-offset: 2px;
     }
 
     @media (max-width: 76rem) {
