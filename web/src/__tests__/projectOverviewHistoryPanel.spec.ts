@@ -1041,4 +1041,166 @@ describe('Project Overview history panel shell', () => {
             wrapper.unmount()
         }
     })
+
+    it('shows selected revision details and explicit cross-branch inspection', async () => {
+        const { mainHeadId, rootId } = arrangeConnectedHistory()
+        const { wrapper, router } = await mountOverview()
+
+        try {
+            await wrapper
+                .get('button[aria-controls="project-overview-history-panel"]')
+                .trigger('click')
+
+            await vi.waitFor(() => {
+                expect(
+                    wrapper.findAll('#project-overview-history-panel button[data-revision-id]'),
+                ).toHaveLength(3)
+            })
+
+            const panel = wrapper.get('#project-overview-history-panel')
+
+            expect(panel.find('.project-overview__history-selection').exists()).toBe(false)
+
+            await panel.get(`button[data-revision-id="${mainHeadId}"]`).trigger('click')
+
+            const selection = panel.get('.project-overview__history-selection')
+            expect(selection.get('h4').text()).toBe('Selected revision')
+            expect(selection.text()).toContain('Main branch head')
+            expect(selection.text()).toContain(authorId)
+            expect(selection.get('time').attributes('datetime')).toBe('2026-10-10T12:00:00Z')
+            expect(selection.text()).toContain('Parent')
+            expect(selection.text()).not.toContain('Merge parent')
+
+            expect(
+                selection.findAll('.revision-id__short').map((node) => node.attributes('title')),
+            ).toEqual([mainHeadId, rootId])
+
+            const inspect = selection.get('a.project-overview__history-inspect')
+
+            expect(inspect.text()).toBe('Inspect revision')
+            expect(inspect.attributes('href')).toContain(
+                `/projects/${projectId}/revisions/${mainHeadId}`,
+            )
+            expect(inspect.attributes('href')).toContain(`fromOverviewBranchId=${designBranchId}`)
+            expect(inspect.attributes('href')).not.toContain('fromBranchId=')
+
+            expect(router.currentRoute.value.name).toBe('project-overview')
+            expect(router.currentRoute.value.query.branchId).toBe(designBranchId)
+            expect(
+                wrapper.get('[data-testid="overview-workspace"]').attributes('data-branch-id'),
+            ).toBe(designBranchId)
+
+            await panel.get('button[aria-label="Show selected branch"]').trigger('click')
+
+            expect(panel.find('.project-overview__history-selection').exists()).toBe(false)
+            expect(panel.find('a.project-overview__history-inspect').exists()).toBe(false)
+
+            await panel.get('button[aria-label="Show all branches"]').trigger('click')
+            await panel.get(`button[data-revision-id="${mainHeadId}"]`).trigger('click')
+            await panel.get('a.project-overview__history-inspect').trigger('click')
+
+            await vi.waitFor(() => {
+                expect(router.currentRoute.value.name).toBe('project-revision-detail')
+            })
+
+            expect(router.currentRoute.value.params).toMatchObject({
+                projectId,
+                revisionId: mainHeadId,
+            })
+            expect(router.currentRoute.value.query.fromOverviewBranchId).toBe(designBranchId)
+            expect(router.currentRoute.value.query.fromBranchId).toBeUndefined()
+            expect(loadProjectHistoryGraph).toHaveBeenCalledTimes(1)
+        } finally {
+            wrapper.unmount()
+        }
+    })
+
+    it('shows primary and merge parents for a selected revision in branch scope', async () => {
+        const mainHeadId = '88888888-8888-4888-8888-888888888888'
+        const rootId = '99999999-9999-4999-8999-999999999999'
+        const mainWithHead = { ...mainBranch, headRevisionId: mainHeadId }
+
+        vi.mocked(listProjectBranches).mockResolvedValueOnce([mainWithHead, designBranch])
+
+        vi.mocked(loadProjectHistoryGraph).mockResolvedValueOnce(
+            buildRevisionGraph({
+                projectId,
+                revisions: [
+                    {
+                        id: rootId,
+                        projectId,
+                        authorUserId: authorId,
+                        message: 'Initial design',
+                        createdAt: '2026-10-09T12:00:00Z',
+                        parentRevisionId: null,
+                        mergeParentRevisionId: null,
+                    },
+                    {
+                        id: mainHeadId,
+                        projectId,
+                        authorUserId: authorId,
+                        message: 'Main design',
+                        createdAt: '2026-10-10T12:00:00Z',
+                        parentRevisionId: rootId,
+                        mergeParentRevisionId: null,
+                    },
+                    {
+                        id: designHeadId,
+                        projectId,
+                        authorUserId: authorId,
+                        authorDisplayName: 'Engineer',
+                        message: 'Merge reinforced gripper',
+                        createdAt: '2026-10-11T12:30:00Z',
+                        parentRevisionId: rootId,
+                        mergeParentRevisionId: mainHeadId,
+                    },
+                ],
+                branches: [mainWithHead, designBranch],
+                coverage: {
+                    source: 'branch-head-reachable',
+                    status: 'complete',
+                    failedBranchIds: [],
+                },
+            }),
+        )
+
+        const { wrapper, router } = await mountOverview()
+
+        try {
+            await wrapper
+                .get('button[aria-controls="project-overview-history-panel"]')
+                .trigger('click')
+
+            await vi.waitFor(() => {
+                expect(
+                    wrapper.findAll('#project-overview-history-panel button[data-revision-id]'),
+                ).toHaveLength(3)
+            })
+
+            const panel = wrapper.get('#project-overview-history-panel')
+
+            await panel.get('button[aria-label="Show selected branch"]').trigger('click')
+            await panel.get(`button[data-revision-id="${designHeadId}"]`).trigger('click')
+
+            const selection = panel.get('.project-overview__history-selection')
+
+            expect(selection.text()).toContain('Merge reinforced gripper')
+            expect(selection.text()).toContain('Engineer')
+            expect(selection.text()).toContain('Parent')
+            expect(selection.text()).toContain('Merge parent')
+            expect(selection.get('time').attributes('datetime')).toBe('2026-10-11T12:30:00Z')
+
+            expect(
+                selection.findAll('.revision-id__short').map((node) => node.attributes('title')),
+            ).toEqual([designHeadId, rootId, mainHeadId])
+
+            expect(panel.findAll('path[data-kind="merge-parent"]')).toHaveLength(1)
+
+            expect(router.currentRoute.value.name).toBe('project-overview')
+            expect(router.currentRoute.value.query.branchId).toBe(designBranchId)
+            expect(loadProjectHistoryGraph).toHaveBeenCalledTimes(1)
+        } finally {
+            wrapper.unmount()
+        }
+    })
 })

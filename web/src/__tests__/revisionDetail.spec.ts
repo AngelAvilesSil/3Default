@@ -882,4 +882,34 @@ describe('read-only revision and file snapshot', () => {
 
         expect(observedSignal?.aborted).toBe(true)
     })
+
+    it('returns overview-origin inspection to the original workspace branch', async () => {
+        const { wrapper, router } = await mountDetail(null)
+
+        try {
+            await router.replace({
+                name: 'project-revision-detail',
+                params: { projectId, revisionId },
+                query: { fromOverviewBranchId: branchId },
+            })
+
+            await flushPromises()
+
+            const back = wrapper.get('a.revision-detail__back')
+
+            expect(back.text()).toBe('Back to project overview')
+            expect(back.attributes('href')).toBe(`/projects/${projectId}?branchId=${branchId}`)
+
+            await back.trigger('click')
+
+            await vi.waitFor(() => {
+                expect(router.currentRoute.value.name).toBe('project-overview')
+            })
+
+            expect(router.currentRoute.value.params.projectId).toBe(projectId)
+            expect(router.currentRoute.value.query.branchId).toBe(branchId)
+        } finally {
+            wrapper.unmount()
+        }
+    })
 })
