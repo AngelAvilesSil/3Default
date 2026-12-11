@@ -331,7 +331,11 @@
     <section class="branch-history" aria-labelledby="branch-history-heading">
         <RouterLink
             class="branch-history__back"
-            :to="{ name: 'project-overview', params: { projectId: props.projectId } }"
+            :to="{
+                name: 'project-overview',
+                params: { projectId: props.projectId },
+                query: { branchId: props.branchId },
+            }"
         >
             Back to project
         </RouterLink>
