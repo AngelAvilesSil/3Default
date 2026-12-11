@@ -214,6 +214,68 @@ describe('branch history route and navigation', () => {
         wrapper.unmount()
     })
 
+    it('returns from OtherBranch history to the same workspace branch', async () => {
+        const otherBranchId = '66666666-6666-4666-8666-666666666666'
+        const otherBranch: ProjectBranch = {
+            ...branch,
+            id: otherBranchId,
+            name: 'OtherBranch',
+        }
+
+        vi.mocked(listProjectBranches).mockResolvedValue([branch, otherBranch])
+
+        const router = createAppRouter(createMemoryHistory())
+
+        await router.push(`/projects/${projectId}/branches/${otherBranchId}/history`)
+        await router.isReady()
+
+        const historyWrapper = mount(BranchHistoryView, {
+            props: { projectId, branchId: otherBranchId },
+            global: { plugins: [pinia, router] },
+        })
+
+        try {
+            await vi.waitFor(() => {
+                expect(historyWrapper.get('.branch-history__header').text()).toContain(
+                    'OtherBranch',
+                )
+            })
+
+            const back = historyWrapper.get('a.branch-history__back')
+
+            expect(back.text()).toBe('Back to project')
+            expect(back.attributes('href')).toBe(`/projects/${projectId}?branchId=${otherBranchId}`)
+
+            await back.trigger('click')
+
+            await vi.waitFor(() => {
+                expect(router.currentRoute.value.name).toBe('project-overview')
+            })
+
+            expect(router.currentRoute.value.params.projectId).toBe(projectId)
+            expect(router.currentRoute.value.query.branchId).toBe(otherBranchId)
+
+            const overviewWrapper = mount(ProjectOverviewView, {
+                global: {
+                    plugins: [pinia, router],
+                    stubs: { ProjectFileWorkspace: true },
+                },
+            })
+
+            try {
+                await vi.waitFor(() => {
+                    expect(
+                        overviewWrapper.get('button[aria-label="Choose design branch"]').text(),
+                    ).toContain('OtherBranch')
+                })
+            } finally {
+                overviewWrapper.unmount()
+            }
+        } finally {
+            historyWrapper.unmount()
+        }
+    })
+
     it('does not invent history actions when no branches exist', async () => {
         vi.mocked(listProjectBranches).mockResolvedValue([])
 
