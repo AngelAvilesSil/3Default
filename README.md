@@ -12,7 +12,7 @@ This repository is a ground-up reconstruction of an earlier 3Default MVP. It is 
 
 ## Project Status
 
-**Current phase: frontend branch selection and unified project-file workspace, following human-readable revision author attribution, explicit revisions, and branch creation from exact revisions**
+**Current phase: accepted frontend historical file inspection and visual revision history, following frontend branch selection and unified project-file workspace**
 
 Implemented foundations include:
 
@@ -32,6 +32,15 @@ Implemented foundations include:
 * protected, read-only branch-history navigation from the project overview, with head-at-load context, parent and merge-parent references, unavailable/retry states, and stale-request cancellation
 * protected, project-scoped revision-detail inspection with immutable historical metadata and exact selected source-file records, including empty snapshots
 * history-to-revision navigation with optional branch-return context, protected deep-link restoration after login, and no implied exclusive branch ownership of revisions
+* normalized frontend revision DAG with shared-revision deduplication, explicit parent and merge-parent edges, identity validation, and cycle rejection for loaded graph data
+* branch-head-reachable history aggregation using existing authenticated branch-history APIs, with partial-coverage reporting and cancellation safeguards
+* deterministic revision graph layout and reusable visual graph rendering with branch-head labels, explicit revision selection, and loaded-ancestry highlighting
+* dedicated Branch History with selected-branch and all-branch history scopes
+* collapsible Project Overview history panel with on-demand loading, selected-branch ancestry filtering, revision metadata, and explicit historical inspection
+* return navigation that preserves the originating operational workspace branch through both history entry points
+* explicit historical source-file inspection with exact filename, file UUID, SHA-256, and upload timestamp
+* read-only historical retrieval of existing GLB previews, including missing-preview feedback, safe GET retries, and stale-request cancellation
+* separation between historical inspection and operational conversion preparation, with no conversion creation, polling, or retry initiated by historical inspection
 * protected Create Branch workflow from an exact existing revision, with branch-name validation, guarded submission, and full-UUID branch-head references
 * reusable abbreviated revision-ID display across Project Overview, Branch History, Revision Detail, and Create Branch, with full-ID hover titles, Copy ID, and clipboard-unavailable fallback
 * project-scoped Revision Detail author attribution resolved by the backend from the revision's recorded `authorUserId`, with an optional `authorDisplayName`, a truthful Unknown author fallback, and a secondary abbreviated, copyable user UUID
@@ -81,7 +90,7 @@ Implemented foundations include:
 * same-origin authenticated preview loading with loading, preparing, unavailable, unsupported-format, conversion-failure, request-error, and render-error feedback
 * GLTFLoader-based GLB parsing with OrbitControls, automatic camera fitting, resize handling, animation-loop lifecycle management, and deterministic model-resource disposal
 * abortable preview requests with stale-response protection when the selected project or file changes
-* lazy-loaded direct preview route and on-demand inline preview so Three.js stays out of the initial application bundle
+* lazy-loaded direct preview route, on-demand inline workspace preview, and on-demand historical file preview, with separate Three.js production chunks
 * persistent Docker storage configured through `STORAGE_ROOT`
 * atomic user registration and password-credential creation
 * password creation policy and local weak-password screening
@@ -104,7 +113,7 @@ Implemented foundations include:
 
 The authentication, core project-versioning, file-storage, durable conversion-job, and first GLB preview-pipeline foundations are now implemented. The backend supports branch listing, creation, rename, and deletion, project-scoped revision reads, atomic revision creation with optimistic branch-head concurrency, branch-head history traversal, immutable content-addressed source-file storage, owner-scoped project-file upload, metadata reads, streaming source-file download, exact revision-file snapshots supplied during revision creation, authenticated revision-file snapshot reads, durable conversion-job creation and inspection, persisted derived preview outputs, and an embedded worker that is started by `main` and finalizes successful jobs only together with their output metadata. With Mayo configured, the conversion worker supports STEP/STP-to-GLB conversion alongside structurally validated GLB 2.0 pass-through. Without Mayo, the worker preserves the original GLB pass-through behavior. The Vue application supports explicit source-file uploads and automatic on-demand GLB preparation when a supported file is selected in the inline workspace. Existing previews are reused, and completed conversions load into the Three.js viewer without another user action. The protected standalone preview route remains available for retrieving previously generated GLB outputs. PostgreSQL now protects project-file metadata, finalized revision-file membership, and committed revision metadata and ancestry against direct historical rewrites. Comprehensive revision-graph cycle validation, additional native CAD conversion formats, revision-aware visual comparison, and user-facing merge/conflict-resolution workflows remain future work.
 
-**Current browser UI scope:** The shared landing page at `/` serves visitors and authenticated users, with session-aware navigation. Authenticated users can view My Projects, create projects, open a protected project overview, inspect branch/head-revision summaries and exact historical revision snapshots, create revisions on a chosen branch, create a new branch from an existing revision, and browse the project's uploaded files. The project overview provides a searchable branch picker; the selected branch controls the displayed head revision, Create revision action, and View history navigation. Its shared file directory offers Current revision for exact head-revision membership and All uploaded files for the project-wide upload inventory. Add file leads to the explicit source-file upload page. Selecting a supported file opens its existing GLB preview or automatically initiates preparation if no preview or conversion job exists. Users can switch files or close the preview without leaving the overview. The existing protected direct preview route remains available. Revision identifiers are abbreviated for display while complete IDs remain available through hover titles and copy actions; API requests and navigation retain complete UUIDs. Revision Detail additionally displays the recorded author's current resolved display name, or Unknown author when unavailable, with a secondary abbreviated user UUID that can be hovered over and copied in full. The display name is resolved during the detail request and is not an immutable snapshot of the author's name at revision creation time. Browser registration, source-file downloading and richer file management, project metadata editing, historical revision comparison, merge/conflict-resolution workflows, and public project discovery remain future work. The backend offers file, revision, and conversion APIs beyond the current browser UI.
+**Current browser UI scope:** The shared landing page at `/` serves visitors and authenticated users, with session-aware navigation. Authenticated users can view My Projects, create projects, open a protected project overview, inspect branch/head-revision summaries and exact historical revision snapshots, create revisions on a chosen branch, create a new branch from an existing revision, and browse the project's uploaded files. The project overview provides a searchable branch picker; the selected branch controls the displayed head revision, Create revision action, and View history navigation. Its shared file directory offers Current revision for exact head-revision membership and All uploaded files for the project-wide upload inventory. A collapsible history panel offers All branches and Selected branch scopes alongside the operational workspace. The dedicated Branch History route also provides interactive revision ancestry graphs. Selecting a historical revision highlights its loaded ancestors without switching the workspace branch; Inspect revision opens the exact revision. Return navigation preserves the originating branch. Historical file inspection exposes exact snapshot members and retrieves existing GLB previews without starting conversion jobs. Add file leads to the explicit source-file upload page. Selecting a supported file opens its existing GLB preview or automatically initiates preparation if no preview or conversion job exists. Users can switch files or close the preview without leaving the overview. The existing protected direct preview route remains available. Revision identifiers are abbreviated for display while complete IDs remain available through hover titles and copy actions; API requests and navigation retain complete UUIDs. Revision Detail additionally displays the recorded author's current resolved display name, or Unknown author when unavailable, with a secondary abbreviated user UUID that can be hovered over and copied in full. The display name is resolved during the detail request and is not an immutable snapshot of the author's name at revision creation time. Browser registration, source-file downloading and richer file management, project metadata editing, historical revision comparison, merge/conflict-resolution workflows, and public project discovery remain future work. The backend offers file, revision, and conversion APIs beyond the current browser UI.
 
 ---
 
@@ -146,7 +155,11 @@ For example, two branches may share an initial bracket design and its mounting-h
 
 **History and restoration:** Each revision preserves its exact project-file membership rather than a geometric change set. Restoring an earlier design state should create a new revision referencing that earlier snapshot's files, preserving intervening history instead of rewriting or deleting it.
 
-This section defines the intended product semantics. Read-only browser history inspection and exact revision-file snapshot inspection are implemented; restoration, geometric comparison, and user-facing merging remain future milestones.
+**History coverage:** The current browser history graph combines revisions reachable from the observed branch heads. Shared ancestors appear once, and primary and merge-parent references remain distinct. All branches means the combined loaded branch-head ancestry, not every retained revision in the project. Incomplete responses or unresolved ancestry must be identified rather than filled with invented revisions.
+
+**Historical inspection:** Selecting a historical revision or one of its source files does not change the operational workspace branch, revise the snapshot, or create a conversion job. An existing GLB preview is a derived representation of the exact selected source-file record and may have been generated after the revision was created.
+
+This section defines the intended product semantics. Read-only visual browser history, exact revision-file snapshot inspection, and existing historical GLB preview retrieval are implemented; restoration, file-level comparison, geometric comparison, and user-facing merging remain future milestones.
 
 ---
 
@@ -184,6 +197,10 @@ Go HTTP server
 ```
 
 During development, Vite proxies `/api/*` requests to the Go service. The typed frontend project client uses this same-origin path to list and create projects, retrieve individual project details, and list project branches. The existing Vue Router lifecycle reloads My Projects after successful creation without a separate project state store. The protected project overview first retrieves project metadata, then independently loads its branches. Project and branch requests use abort controllers and stale-response protection; branch failures can be retried without discarding successfully loaded project metadata. Backend ownership checks remain authoritative, and the overview rejects branch records associated with another project. The project overview selects its branch from the validated `branchId` query parameter, otherwise preferring `main` or the first returned branch. `ProjectFileWorkspace` owns the active file scope and selected-file state, composing one `ProjectFilesPanel` with the optional `ProjectFilePreview`. Current revision reads the selected branch head's exact file snapshot through the typed revision client; All uploaded files reads the project-wide inventory through the typed file client. Changing scope or branch clears the selected preview, and changing the head revision invalidates an existing preview. The shared panel sorts a copy of the received files naturally by filename, leaving API response data and revision membership unchanged. The inline preview is imported asynchronously; the existing direct preview route remains lazy-loaded. Both defer loading Three.js until visualization is requested. The inline preview coordinator uses the conversion-job client to prepare missing supported previews on file selection, while the standalone route retains its read-only preview behavior.
+
+The frontend history feature separates loading, normalization, layout, rendering, and view-owned interaction state. `projectHistoryProvider.ts` combines the histories reachable from loaded branch heads through the existing typed revision client. `revisionGraph.ts` normalizes revisions and branch-head references, deduplicates shared ancestors, rejects conflicting identities and cycles in the loaded graph, and represents unresolved ancestry explicitly. `revisionGraphLayout.ts` computes deterministic rows, lanes, and edge positions without mutating the graph. The reusable `RevisionGraph.vue` component renders those relationships and emits revision selection; the surrounding views own history scope, selected revision, and inspection navigation.
+
+The standalone Branch History view starts with the selected branch's ancestry. The Project Overview history panel starts collapsed, loads history when opened, and defaults to All branches. Its Selected branch scope filters the loaded graph to ancestry reachable from the operational branch head. Historical selection does not update the workspace branch or its file directory. `RevisionDetailView.vue` loads the exact revision and its immutable file membership, then lazily mounts `HistoricalFilePreview.vue` only after explicit historical file selection. The historical preview coordinator retrieves existing GLB content through the authenticated preview API and reuses `ThreePreviewCanvas` without invoking operational conversion-job workflows.
 
 Frontend authentication is divided between a typed same-origin HTTP client, a Pinia session store, Vue Router navigation guards, and small reusable view components. Protected routes await session restoration before deciding access. The shared application shell also starts a nonblocking session check after mounting when the session state is unknown, allowing the public landing page to render regardless of API availability. The header remains neutral during verification, and a verification failure leaves public content accessible with manual Sign in available. The browser stores authenticated user state in memory; the opaque session credential remains in the server-managed, HttpOnly cookie. Backend session resolution and project ownership checks remain authoritative for data access.
 
@@ -279,6 +296,24 @@ Go is intentionally **not required on the Windows host**. Go tooling, `gopls`, b
 
 Generated OpenAPI and sqlc Go files are committed as part of the reproducible project source and should not be edited manually.
 
+The frontend history feature is organized under `web/src/`:
+
+```text
+history/
+    projectHistoryProvider.ts
+    revisionGraph.ts
+    revisionGraphLayout.ts
+components/
+    history/RevisionGraph.vue
+    HistoricalFilePreview.vue
+views/
+    BranchHistoryView.vue
+    ProjectOverviewView.vue
+    RevisionDetailView.vue
+```
+
+The history modules contain data loading, graph normalization, and deterministic layout. The reusable renderer presents graph data, while the views coordinate user interaction and navigation.
+
 ---
 
 ## Authentication Model
@@ -348,10 +383,10 @@ Vue Router provides the following browser routes:
 | `/app` | Public compatibility redirect | Client-side Vue Router redirect to `/`, for signed-in and signed-out visitors |
 | `/projects` | Authenticated | My Projects listing with empty, loading, and error/retry states |
 | `/projects/new` | Authenticated | Create Project form with name validation and optional description |
-| `/projects/:projectId` | Authenticated | Project metadata, searchable branch selection through optional `branchId` query parameter, unified revision/upload file directory, and automatic on-demand inline GLB preview |
+| `/projects/:projectId` | Authenticated | Project metadata, URL-backed branch selection, unified revision/upload file directory, on-demand operational GLB preview, and collapsible visual revision history |
 | `/projects/:projectId/branches/:branchId/revisions/new` | Authenticated | Explicit Create Revision form for a selected branch and exact file snapshot |
-| `/projects/:projectId/branches/:branchId/history` | Authenticated | Read-only history of revisions reachable from the selected branch head |
-| `/projects/:projectId/revisions/:revisionId` | Authenticated | Exact revision metadata, ancestry, and selected project-file snapshot |
+| `/projects/:projectId/branches/:branchId/history` | Authenticated | Read-only visual revision history with selected-branch and all-branch scopes |
+| `/projects/:projectId/revisions/:revisionId` | Authenticated | Exact revision metadata, ancestry, immutable file membership, and read-only historical source-file and existing GLB preview inspection |
 | `/projects/:projectId/revisions/:revisionId/branches/new` | Authenticated | Create a branch pointing to an exact existing revision |
 | `/projects/:projectId/files/upload` | Authenticated | Explicit source-file selection and sequential upload workflow |
 | `/session-unavailable` | Public | Recoverable session-verification error and retry action |
@@ -363,7 +398,7 @@ After successful login, the application returns to the requested destination onl
 
 The UI foundation includes centralized CSS tokens, reusable `AppButton`, `AppTextField`, and `AppTextArea` components, and shared text-control styling in `web/src/styles/form-fields.css`. The shared `RevisionId` component presents shortened revision identifiers with complete UUIDs accessible through a title and copy action. `LoginForm` handles invalid credentials, request throttling, general failures, and in-progress submissions. A successful login updates Pinia session state and navigates through the login view. The shared `SiteHeader` displays My Projects and the authenticated user's display name, and provides the common Sign out action across application pages. Successful logout revokes the server session, clears authenticated browser state, and returns to `/`. A failed logout retains the existing authenticated state and displays retryable feedback.
 
-Registration remains available through `POST /api/auth/register`, but a browser registration form has not yet been implemented. The shared landing page remains public, `/projects` provides the authenticated project listing, and `/projects/new` provides project creation. The project overview includes a searchable branch picker, the selected branch's Create revision and View history actions, a unified revision/upload file directory, Add file navigation, and automatic on-demand inline preview preparation. The protected upload page persists source files without creating revisions; the separate Create Revision form records an explicitly selected snapshot. Read-only branch history, revision-detail inspection, and exact-revision Create Branch navigation are available. Browser source-file downloading, richer file management, historical revision comparison, and project metadata editing remain future work.
+Registration remains available through `POST /api/auth/register`, but a browser registration form has not yet been implemented. The shared landing page remains public, `/projects` provides the authenticated project listing, and `/projects/new` provides project creation. The project overview includes a searchable branch picker, the selected branch's Create revision and View history actions, a unified revision/upload file directory, Add file navigation, and automatic on-demand inline preview preparation. The protected upload page persists source files without creating revisions; the separate Create Revision form records an explicitly selected snapshot. Read-only visual branch history, the collapsible Overview history panel, historical source-file and existing GLB inspection, and exact-revision Create Branch navigation are available. Unknown browser routes return to the shared landing page through the router's catch-all route. Browser source-file downloading, richer file management, historical revision comparison, and project metadata editing remain future work.
 
 Frontend navigation guards are a user-experience boundary, not a substitute for API authorization. The Go backend continues to enforce session validity and owner-scoped access to project resources.
 
@@ -542,6 +577,12 @@ Revision reads are scoped to a project. A project that does not exist and a proj
 Branch history is exposed through `GET /api/projects/{projectId}/branches/{branchId}/history`. For an existing non-empty branch, traversal starts from the branch's current persisted head and returns every unique revision reachable by recursively following both `parentRevisionId` and `mergeParentRevisionId`. An existing empty branch returns `[]`.
 
 History results use a deterministic presentation order of `createdAt` descending and revision ID ascending. That ordering does **not** define a linear commit chain. The parent IDs on each revision are the authoritative graph structure, so branching and merge ancestry remain explicit in the response.
+
+The browser's All branches scope combines existing branch-history responses for non-empty branches, deduplicating shared revision identities and retaining branch-head references. Empty branches do not require history traversal. The frontend checks project identity, conflicting revision records, and whether a successful history includes its observed branch head. Failed branch histories and unresolved ancestors result in incomplete coverage rather than fabricated graph nodes. Authentication failures are handled separately from partial coverage.
+
+The browser graph is a branch-head-reachable view of the loaded data, not a transactionally consistent snapshot of all project revision records. Branch heads may change between independent requests, and revisions unreachable from current branches are not necessarily represented. No new exhaustive project-history endpoint was introduced by this frontend milestone.
+
+The loaded frontend graph model rejects cycles, but this is not comprehensive backend or database cycle validation. Parent and merge-parent display does not imply that browser merge creation or conflict resolution is implemented.
 
 ### Revision Integrity Guarantees
 
@@ -760,6 +801,12 @@ The Vue application exposes a direct browser route for a project-file preview:
 
 Vue Router lazy-loads the direct preview feature only when this route is visited. The project overview also offers an inline preview through `ProjectFileWorkspace`, which imports `ProjectFilePreview` asynchronously when a file is selected. Its compact directory displays original filenames and upload dates, exposes selection using accessible buttons, and shows a side-by-side file list and preview on wider screens. The layout stacks on narrow screens. Closing the preview or switching files does not require route navigation. The `ProjectFilePreview` coordinator starts an abortable same-origin request to the authenticated backend preview endpoint and passes an available GLB `ArrayBuffer` to the rendering component. In the inline workspace, a missing preview for a supported `.glb`, `.step`, or `.stp` source triggers a conversion-history lookup. An existing pending or running job is monitored rather than duplicated; with empty history, the client requests one job automatically. The coordinator checks job status sequentially, approximately every 1.5 seconds for at most 240 polling attempts, and fetches the completed preview after success. Failed jobs are not retried automatically. HTTP `409` conflicts and uncertain conversion requests are reconciled through job history without blindly resubmitting POST requests. File changes and preview closure cancel obsolete requests, and expired sessions are forwarded to the project navigation flow.
 
+Revision Detail provides a separate read-only historical file inspector. It loads the immutable revision-file snapshot first and leaves file selection empty until the user explicitly chooses a snapshot member. The inspector displays that member's original filename, complete source-file UUID, SHA-256, and upload timestamp.
+
+`HistoricalFilePreview` retrieves existing GLB content using the exact selected project-file UUID through `GET /api/projects/{projectId}/files/{projectFileId}/preview`. It shares the Three.js rendering component with operational previews, but does not use the operational conversion-job coordinator. A missing preview displays explanatory feedback. Retry existing preview repeats the GET request; it does not create, poll, or retry a conversion job. Switching files or closing inspection cancels obsolete requests, and expired authentication is forwarded to the protected navigation flow.
+
+An existing GLB preview is resolved for the exact historical source-file record, but is the latest successful derived output available for that record. It may have been generated after the revision date and is not a preserved rendering from that date. Historical inspection does not calculate geometric differences between revisions.
+
 `ThreePreviewCanvas` owns the WebGL-specific lifecycle. It parses binary GLB data with `GLTFLoader`, renders it with Three.js, provides orbit/pan/zoom interaction through `OrbitControls`, and automatically fits the camera to the loaded model. The component also observes container resizing, caps device pixel ratio, runs damped controls through the renderer animation loop, rejects stale asynchronous model loads, and releases model geometry, materials, textures, closeable texture sources, controls, the animation loop, and the renderer when models are replaced or the component unmounts.
 
 For engineering inspection, `ThreePreviewCanvas` uses a primary and weaker fill directional light attached to the camera, so they follow the viewing perspective while the model remains stationary. A procedurally generated PBR studio environment supports glTF materials, follows camera orientation, and uses calibrated intensity with neutral tone mapping. The generated environment render target is disposed when the viewer unmounts. GLB geometry and authored materials are not modified to achieve the lighting effect.
@@ -845,9 +892,21 @@ The browser currently provides login and logout but not a registration form. On 
 
 Ordinary sign-in returns to `/`, where the shared header provides a My Projects link. Open `/projects` to see your projects or navigate to `/projects/new` to create one. A new project starts private and has an empty `main` branch. The creation form requires a project name and accepts an optional description. After a successful submission, the browser returns to My Projects. Duplicate names within the same account, including differently capitalized names, are rejected.
 
-From My Projects, select a project name to open its overview. A newly created project's `main` branch initially has no head revision and appears as **No revisions yet**. Existing branch heads display their revision identifiers. Choose a branch using the picker; `main` is selected by default when available, and an explicit selection updates the `branchId` query parameter. The selected branch offers Create revision: an empty branch starts with no selected files, while a populated branch initializes the selection from its head revision. The form records only the files explicitly selected by the user and returns to the project overview after a confirmed successful creation. The overview provides one shared directory with Current revision and All uploaded files scopes. Current revision lists the selected branch head's exact source-file membership, while All uploaded files lists the entire project's uploaded-file inventory. The heading follows the chosen scope, and both scopes present filenames in the same natural sort order. Selecting a supported file opens its existing GLB preview or automatically prepares one by creating or following a conversion job. The interface displays preparation status and opens the resulting model without another click. Unsupported formats and failed conversions show explanatory feedback. Users can switch files or close the preview without leaving the project overview. Historical revision comparison remains future work. The separate authenticated GLB preview route continues to work independently.
+From My Projects, select a project name to open its overview. A newly created project's `main` branch initially has no head revision and appears as **No revisions yet**. Existing branch heads display their revision identifiers. Choose a branch using the picker; `main` is selected by default when available, and an explicit selection updates the `branchId` query parameter. The selected branch offers Create revision: an empty branch starts with no selected files, while a populated branch initializes the selection from its head revision. The form records only the files explicitly selected by the user and returns to the project overview after a confirmed successful creation. The overview provides one shared directory with Current revision and All uploaded files scopes. Current revision lists the selected branch head's exact source-file membership, while All uploaded files lists the entire project's uploaded-file inventory. The heading follows the chosen scope, and both scopes present filenames in the same natural sort order. Selecting a supported file opens its existing GLB preview or automatically prepares one by creating or following a conversion job. The interface displays preparation status and opens the resulting model without another click. Unsupported formats and failed conversions show explanatory feedback. Users can switch files or close the preview without leaving the project overview. The separate authenticated GLB preview route continues to work independently.
 
-In this Docker development setup, Vite serves the Vue source, while the API service launches the Go application with `go run`. When Go source changes, restart the `api` service so the running process compiles and loads those changes. If the browser unexpectedly continues showing an older Vue template, restarting `web` can refresh the development server. These restarts do not delete the named PostgreSQL or storage volumes.
+Use Show history panel to open visual revision history within Project Overview, or View history to open the dedicated Branch History page. Select All branches or Selected branch to examine the intended ancestry scope. Select a revision to highlight its loaded ancestry and review its metadata, then use Inspect revision to open the exact historical snapshot. Select Inspect file to examine an exact source-file record and retrieve its existing GLB preview. Close historical inspection to return to the revision membership list. Historical inspection does not prepare missing previews or move the operational workspace branch. The return links preserve the originating branch context.
+
+File-level and geometric revision comparison remain future work.
+
+In this Docker development setup, Vite serves the Vue source, while the API service launches the Go application with `go run`. When Go source changes, restart the `api` service so the running process compiles and loads those changes.
+
+Before formal browser acceptance following frontend changes, verify that the running Vite server serves the current implementation. A successful source test or production build does not prove that an already-running development server has invalidated an older transformed module. If freshness is uncertain or stale module delivery is observed, restart only the existing `web` service from Windows PowerShell:
+
+```powershell
+docker compose restart --no-deps web
+```
+
+Verify service readiness and the relevant served JavaScript before reloading the browser. A controlled web restart does not recreate containers, delete named PostgreSQL or storage volumes, or require restarting the API and database. Do not clear caches or modify file-watcher configuration without evidence that those actions are necessary.
 
 Browser uploads begin from Add file on the project overview. The user selects or drops files, reviews the selection, and explicitly submits the upload. Files are uploaded sequentially, with per-file progress states and guarded recovery for failures or uncertain outcomes. Successful uploads persist the authoritative original source files without creating project revisions or automatically enqueuing conversion.
 
@@ -945,11 +1004,15 @@ docker compose exec -T web npm run type-check
 docker compose exec -T web npm run build
 ```
 
-The direct preview route and the inline project-file preview are loaded on demand. The production build keeps the initial application bundle separate from the larger Three.js visualization chunk.
+The direct preview route, inline project-file preview, and historical file preview are loaded on demand. The production build uses separate Three.js main, core, and addon chunks rather than one larger visualization chunk. This describes verified build structure, not a measured page-load performance improvement.
 
 Frontend Vitest coverage includes typed authentication and project APIs (including project detail and branch listing), Pinia session lifecycle, reusable UI primitives, login-form behavior, My Projects loading/error/retry behavior, Create Project validation and error handling, protected navigation, safe return-path handling, login-view behavior, shared-header logout integration, nonblocking public-session restoration, legacy `/app` compatibility, and session-verification retry behavior. Project overview tests verify metadata loading, unavailable projects, expired sessions, retry, and stale-request cancellation. Separate branch-summary tests cover empty and populated heads, multiple branches, loading, independent retry, inconsistent project IDs, unauthorized responses, and switching projects while branch requests remain pending. A real-router integration test verifies navigation from an empty listing through project creation and back to a refreshed listing. Existing GLB preview and Three.js component tests remain part of the same suite. Additional coverage verifies upload selection, sequential upload and recovery, conversion-job API contracts, automatic preview preparation, active-job reuse, polling, completion, authentication, conflict reconciliation, and cancellation.
 
-At the Frontend Branch Selection and Unified File Workspace checkpoint, the complete frontend suite passed **591 tests across 49 test files**. Vue TypeScript checking, repository-wide Oxlint (zero errors and zero warnings), repository-wide ESLint, repository-wide Prettier, the production Vite build, and Git whitespace verification all passed. The workspace uses one directory for exact selected-branch-head membership or all project uploads. Regression coverage includes branch selection and URL state, scope switching, preview clearing, a single revision directory, natural filename ordering, and scope-specific headings. The earlier repository-wide Oxlint findings were resolved in a separate maintenance commit. Browser acceptance confirmed the scope headings and consistent ordering using a development project with one branch; multi-branch selection is covered by automated tests but was not independently accepted in that single-branch browser check. Vite continues to report a nonblocking size advisory for the lazy-loaded Three.js preview chunk.
+At the Frontend Historical File Inspection implementation acceptance checkpoint, the complete frontend suite passed **683 tests across 56 test files**. Prettier passed for all 20 milestone implementation and test files, repository-wide ESLint passed, repository-wide Oxlint reported zero warnings and zero errors across 97 files, Vue TypeScript checking passed, the Vite production build passed, and the complete milestone diff passed Git whitespace verification. The production build emitted separate Three.js main, core, and addon chunks without the earlier chunk-size advisory. All 20 committed implementation-file fingerprints were independently verified against both the Windows working tree and container-visible source. The implementation checkpoint contained 14 commits and 20 changed frontend files, with no backend, database, API-contract, or dependency-manifest changes. No fresh backend test run is claimed for this frontend-only acceptance checkpoint.
+
+The new and expanded frontend regression coverage includes revision DAG normalization, deterministic graph layout, branch-history aggregation, shared-ancestor deduplication, partial coverage, unresolved ancestry, visual graph selection, history-scope filtering, exact revision navigation, originating-branch restoration, immutable historical file membership, GET-only existing-preview retrieval, missing-preview handling, safe retry, stale-request cancellation, and unknown-route fallback.
+
+At the Frontend Branch Selection and Unified File Workspace checkpoint, the complete frontend suite passed **591 tests across 49 test files**. Vue TypeScript checking, repository-wide Oxlint (zero errors and zero warnings), repository-wide ESLint, repository-wide Prettier, the production Vite build, and Git whitespace verification all passed. The workspace uses one directory for exact selected-branch-head membership or all project uploads. Regression coverage includes branch selection and URL state, scope switching, preview clearing, a single revision directory, natural filename ordering, and scope-specific headings. The earlier repository-wide Oxlint findings were resolved in a separate maintenance commit. Browser acceptance confirmed the scope headings and consistent ordering using a development project with one branch; multi-branch selection is covered by automated tests but was not independently accepted in that single-branch browser check. Vite reported a nonblocking size advisory for the lazy-loaded Three.js preview chunk at that checkpoint.
 
 At the Revision Author Attribution milestone checkpoint, the complete frontend suite passed **555 tests across 43 test files**. The complete normal Go test suite and `go vet` passed. The frontend TypeScript check, production build, project-wide ESLint, scoped Prettier and Oxlint checks, and Git whitespace checks passed. Four focused backend HTTP regression tests verify recorded-author lookup, read availability when the author lookup fails, rejection of mismatched author identities, and authorization before identity resolution. Frontend coverage includes optional author-name validation, the distinction between the recorded author and the session viewer, missing-name fallback, user-ID copying, and regression coverage of existing revision-ID controls. Eight real-browser acceptance checks passed. The production build continues to report the nonblocking size advisory for the on-demand Three.js preview chunk. Scoped Oxlint success must not be interpreted as a clean repository-wide Oxlint run.
 
@@ -965,7 +1028,7 @@ At the Project File Workspace milestone checkpoint, the complete frontend suite 
 
 At the Unified Navigation milestone checkpoint, the complete frontend suite passed **219 tests across 23 test files**, with successful TypeScript checking and production build. The shared navigation has dedicated coverage for authenticated, unauthenticated, pending, and failed-verification states; successful and failed logout; and legacy `/app` redirects.
 
-For non-mutating frontend quality checks, use `npx prettier --check src`, `npx oxlint .`, and `npx eslint . --no-cache` inside the `web` service. The repository's `npm run lint` scripts use automatic fixes; do not run them during a read-only review. At the project-file-workspace checkpoint, repository-wide ESLint passed after a separate login-form test assertion cleanup, while repository-wide Oxlint still reported 13 findings outside F.3. Those findings were later resolved in a separate maintenance commit. The current branch-selection checkpoint has a clean repository-wide Oxlint result, with zero errors and zero warnings.
+For non-mutating frontend quality checks, use `./node_modules/.bin/prettier --check` with the approved file scope, `./node_modules/.bin/oxlint .`, and `./node_modules/.bin/eslint .` inside the `web` service. The repository's `npm run lint` scripts use automatic fixes; do not run them during a read-only review. At the project-file-workspace checkpoint, repository-wide ESLint passed after a separate login-form test assertion cleanup, while repository-wide Oxlint still reported 13 findings outside F.3. Those findings were later resolved in a separate maintenance commit. The branch-selection checkpoint had a clean repository-wide Oxlint result, with zero errors and zero warnings.
 
 For manual local-browser authentication acceptance:
 
@@ -1081,6 +1144,23 @@ For manual Frontend Branch Selection and File Scope acceptance:
 
 The branch-selection checkpoint received browser confirmation of the directory headings and consistent file ordering using `QA-R3-20261020-01`, whose inspected state contained only `main`. The separate multi-branch interaction, preview-reset, and branch-specific membership scenarios have automated regression coverage; the single-branch browser confirmation does not establish separate manual acceptance of those scenarios.
 
+For manual Frontend Historical File Inspection acceptance:
+
+1. Verify the development server is serving the current frontend implementation before opening the application.
+2. Inspect the collapsed and expanded Overview history panel, both history scopes, shared ancestors, branch-head labels, revision selection, and ancestry highlighting.
+3. Verify equivalent revision identities and ancestry through the dedicated Branch History route, and confirm both historical return journeys preserve the originating workspace branch.
+4. Open an older revision and compare its exact historical file membership against the authenticated revision-files GET response. Confirm unrelated uploads are excluded and no file is initially selected.
+5. Inspect historical source files, compare their UUIDs and SHA-256 values, retrieve an available existing GLB preview, switch files, and close inspection.
+6. Inspect an existing source file without a preview where a suitable fixture is available. Verify missing-preview feedback and GET-only retry behavior without creating or polling conversion jobs.
+7. Inspect browser network activity to confirm historical retrieval uses the exact project, revision, and source-file identities without historical mutation requests.
+8. Verify protected deep links, unavailable revisions, empty snapshots, partial-coverage feedback where available, context isolation, existing operational file scopes and previews, responsive layouts, and keyboard navigation.
+
+The Frontend Historical File Inspection milestone was accepted with 35 browser-passed criteria and two explicitly automated-only criteria out of 37 functional acceptance criteria. Five focused network checks additionally confirmed revision membership, no premature historical preview request, exact preview-request identity, missing-preview GET retry, and absence of historical mutation or conversion-polling requests. These five checks support the existing acceptance criteria and are not counted as additional functional passes.
+
+Merge-parent visualization and temporary request failure/retry were accepted through their existing automated regression coverage rather than direct browser reproduction. Partial history coverage was reported as a browser pass, but the exact failure condition was not separately recorded. Responsive and keyboard acceptance constitutes a practical usability smoke test, not a formal accessibility certification. Browser network verification establishes the observed frontend request behavior, not a comprehensive backend side-effect or security audit.
+
+During branch-return acceptance, the Windows and container-visible Vue source matched the committed implementation while the running Vite server still delivered an older transformed module. A controlled restart of only the web service restored the corrected transformation, and the browser return journeys subsequently passed. The underlying watcher or invalidation mechanism was not established. No additional source changes were required to resolve the stale runtime.
+
 Run PostgreSQL integration tests:
 
 ```bash
@@ -1131,11 +1211,16 @@ milestone/frontend-explicit-revisions
 milestone/frontend-branch-creation
 milestone/revision-author-attribution
 milestone/frontend-branch-selection
+milestone/frontend-historical-file-inspection
 ```
 
 Within each milestone, work remains divided into small logical commits. Implementation commits are followed by a separate README/documentation audit and documentation commit when updates are needed. Completed milestones are merged into `main` through pull requests using **Rebase and merge**, preserving linear history.
 
 For this Windows 11 development workflow, use **Windows PowerShell on the host** for Git status, staging, diffs, commits, pushes, branch and pull-request housekeeping, and Docker Compose/frontend verification. Use the **Go Dev Container** for source editing and Go tooling; do not perform Git operations inside the Go Dev Container. Keep implementation and documentation commits separate, and use guarded, exact-scope scripts for changes.
+
+Git operations remain on the Windows host; do not perform them inside any development container. Frontend verification commands may execute inside the dedicated `web` service through Docker Compose. Guarded source edits must verify their exact input fingerprints and approved replacement anchors, preserve unrelated files, and stop on unexpected state without rewriting Git history.
+
+Before browser acceptance, reconcile development-runtime freshness with the verified source checkpoint. Restart only the web service when needed, confirm the relevant served module reflects the intended implementation, and then verify the actual browser workflow. Source tests, static analysis, production builds, runtime delivery, and browser acceptance are separate verification gates.
 
 The goal is to keep both the codebase and Git history understandable as the project grows.
 
@@ -1155,10 +1240,13 @@ The goal is to keep both the codebase and Git history understandable as the proj
 * **Frontend session state is not the session credential.** The browser stores user-facing authentication state in Pinia while the opaque credential stays in an HttpOnly, server-managed cookie.
 * **Navigation is not authorization.** Protected routes provide correct browser flow, while backend session validation and owner-scoped API checks enforce access to engineering data.
 * **Branch pointers are not immutable revisions.** A branch identifies its current head; historical file membership belongs to exact revisions. The browser must not imply file-level history or changes that its data cannot establish.
+* **History coverage must be explicit.** Branch-head-reachable history is not necessarily exhaustive project history. Preserve actual ancestry, deduplicate shared revisions, and report missing or conflicting information rather than inventing history.
+* **Historical selection is not workspace selection.** Examining a revision or historical source-file record must not move the active workspace branch or replace its current revision directory.
+* **Historical preview inspection remains read-only.** Retrieve existing derived outputs for the exact historical source-file identity without creating, polling, or retrying conversion jobs. An existing preview is not a preserved rendering from the revision date.
 * **Unconfirmed writes must not be retried blindly.** A lost revision-creation response or canceled request may still have committed on the server; preserve immutable history and require reconciliation before another POST.
 * **Project and branch loading remain independently recoverable.** An unavailable branch list should not erase valid project metadata, and obsolete requests must not overwrite a newly selected project's state.
 * **Browser responsibilities stay separated.** HTTP loading and UI state belong to the preview coordinator, while WebGL parsing, camera control, rendering, and GPU-resource cleanup belong to the Three.js canvas component.
-* **Heavy browser features load only when needed.** Both the direct preview route and inline project-file preview defer Three.js loading until visualization is requested.
+* **Heavy browser features load only when needed.** The direct preview route, inline project-file preview, and historical file preview defer Three.js loading until visualization is requested.
 * **Development should resemble production.** The development architecture intentionally follows the expected production shape.
 * **New substantial UI work requires a design checkpoint.** Review the intended user path and visual references before implementation, then prefer reusable primitives, semantic design tokens, and maintainable Vue components over scattered styling or premature UI frameworks.
 
@@ -1252,10 +1340,20 @@ The goal is to keep both the codebase and Git history understandable as the proj
 * [x] human-readable revision author attribution on Revision Detail backed by the recorded user ID, with internal user IDs secondary
 * [x] reusable copyable user IDs with hover, clipboard fallback, and regression tests for existing revision IDs
 * [x] branch-head DAG traversal and history API
+* [x] normalized frontend revision graph with loaded-data identity and ancestry validation
+* [x] branch-head-reachable history aggregation with shared-revision deduplication and partial-coverage safeguards
+* [x] deterministic revision graph layout and reusable visual renderer
+* [x] dedicated Branch History with selected-branch and all-branch scopes
+* [x] collapsible Project Overview history panel with ancestry selection and explicit revision inspection
+* [x] return navigation preserving the originating operational workspace branch
+* [x] read-only historical source-file inspection with exact immutable membership and metadata
+* [x] GET-only retrieval of existing historical GLB previews without conversion-job activity
+* [x] lazy historical preview loading and separate Three.js production chunks
+* [x] milestone-wide historical inspection browser and automated acceptance
 * [x] immutable project-file metadata and content-reference update protection
 * [x] transactionally finalized, immutable revision-file snapshots
 * [x] immutable revision metadata and ancestry with independent-deletion protection
-* [ ] comprehensive revision-graph cycle validation
+* [ ] comprehensive backend and persistence-level revision-graph cycle validation
 * [ ] merge and conflict-resolution workflow
 * [x] content-addressed storage
 * [x] project-file metadata and content references
@@ -1297,13 +1395,13 @@ The rebuild is intentionally incremental rather than attempting to recreate the 
 
 ## Portfolio and Product Direction
 
-As a portfolio project, 3Default demonstrates practical engineering across Go, PostgreSQL, SQL and schema design, database-enforced revision immutability, REST APIs, authentication, Docker, generated code workflows, integration testing, content-addressed storage, streaming file uploads and downloads, durable background-job orchestration, concurrency-safe PostgreSQL work claiming, transactional derived-output persistence, authenticated GLB preview streaming, Git, and product-oriented architecture.
+As a portfolio project, 3Default demonstrates practical engineering across Go, PostgreSQL, SQL and schema design, database-enforced revision immutability, REST APIs, authentication, Docker, generated code workflows, integration testing, content-addressed storage, streaming file uploads and downloads, durable background-job orchestration, concurrency-safe PostgreSQL work claiming, transactional derived-output persistence, authenticated GLB preview streaming, Git, and product-oriented architecture. The frontend additionally demonstrates typed Vue and TypeScript integration, normalized revision DAG modeling, deterministic graph layout, reusable graph rendering, immutable historical snapshot inspection, lazy Three.js visualization, and guarded milestone-wide regression verification.
 
 As a potential product, the goal is to preserve a foundation that can evolve into a usable engineering collaboration platform without discarding the portfolio implementation and starting over.
 
 Longer-term, 3Default is intended to support version control and visual collaboration across mechanical CAD, printable meshes, creative 3D assets, and game-development models. Its central product goal is to help users identify what changed, where it changed, and which exact revisions contain those changes.
 
-Future comparison workflows should support selecting any two revisions, including revisions from different branches, with side-by-side rendering, synchronized cameras, optional overlays, and eventually format-appropriate geometric differences. Historical previews must be resolved from the exact source-file snapshots referenced by those revisions rather than treating the latest project-file preview as historical evidence.
+Future comparison workflows should support selecting any two revisions, including revisions from different branches, with side-by-side rendering, synchronized cameras, optional overlays, and eventually format-appropriate geometric differences. The implemented historical inspector already resolves existing previews from the exact source-file records referenced by a revision. Future comparison workflows must preserve that identity distinction and must not treat an arbitrary current workspace file or a derived preview as authoritative historical evidence. File-level differences, side-by-side comparison, synchronized viewing, overlays, and geometric difference localization remain future work.
 
 These are long-term product goals, not currently implemented capabilities or instructions to expand immediate development scope. Original source files remain authoritative; GLB browser previews remain derived artifacts, and conversion adapters remain replaceable.
 
